@@ -1,0 +1,21 @@
+name: Validate it2 CLI
+on:
+  push:
+    branches: [validation/it2-window-command]
+permissions:
+  contents: read
+jobs:
+  xctest:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+      - name: Run CLI tests
+        working-directory: it2cli
+        run: |
+          ./setup.sh
+          swift test
