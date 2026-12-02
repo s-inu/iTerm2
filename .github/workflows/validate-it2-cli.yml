@@ -7,6 +7,8 @@ permissions:
 jobs:
   xctest:
     runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
