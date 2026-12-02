@@ -6,18 +6,48 @@ permissions:
   contents: read
 jobs:
   xctest:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [baseline-full, focused]
     runs-on: macos-15
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.mode == 'baseline-full' && '433e7b7d0091ae318ec1d89385541ccb773bd534' || '34d2749648633d19024f40078713c935c4b03e85' }}
+          fetch-depth: 2
       - name: Toolchain
         run: |
+          git rev-parse HEAD
           xcodebuild -version
           swift --version
-      - name: Run CLI tests
+      - name: Full unmodified baseline suite
+        if: matrix.mode == 'baseline-full'
         working-directory: it2cli
         run: |
           ./setup.sh
           swift test
+      - name: Focused regression (fixed)
+        if: matrix.mode == 'focused'
+        working-directory: it2cli
+        run: |
+          ./setup.sh
+          # Only in this ephemeral checkout; preserve the upstream PR diff.
+          find Tests/it2coreTests -maxdepth 1 -name '*.swift' ! -name WindowNewTests.swift ! -name TestSupport.swift -delete
+          swift test --filter WindowNewTests
+      - name: Focused regression (original)
+        if: matrix.mode == 'focused'
+        working-directory: it2cli
+        run: |
+          git show 433e7b7d0091ae318ec1d89385541ccb773bd534:it2cli/Sources/it2core/Commands/WindowCommand.swift > Sources/it2core/Commands/WindowCommand.swift
+          set +e
+          swift test --filter WindowNewTests > "$RUNNER_TEMP/baseline-regression.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/baseline-regression.log"
+          test "$status" -ne 0
+          grep -E 'WindowNewTests.*testCommandUsesProfileOverrides.*failed' "$RUNNER_TEMP/baseline-regression.log"
+          grep -F '("0") is not equal to ("2")' "$RUNNER_TEMP/baseline-regression.log"
